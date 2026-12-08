@@ -232,7 +232,7 @@
 					    </div>
 				</form>
 				
-				<h6 class="font-weight-semibold mt-0 mb-0 text-uppercase mt-2" th:text="${employee.fullName}">Hanna Dorman</h6>
+				<h6 class="font-weight-semibold mt-0 mb-0 text-uppercase mt-2" th:text="${employee.displayName}">Hanna Dorman</h6>
 				<div class="text-left mt-1">
 					<span class="d-block text-muted text-uppercase"><span class="font-weight-semibold">POSITION: </span><span th:text="${employee.positionTitle.positionTitleName}">HR ADMIN</span></span>
 					<span class="d-block text-muted text-uppercase"><span class="font-weight-semibold">DIVISION: </span><span th:text="${employee.division.divisionName}">HR ADMIN</span></span>
@@ -422,7 +422,7 @@
 
 						<!-- Main -->						
 						<li class="nav-item">							
-							<a th:href="@{/dashboard}" class="nav-link" id="emrDashboardNav" data-submenu-title="Employee Management">
+							<a th:href="@{/dashboard}" class="nav-link" id="emrDashboardNav" data-submenu-title="Dashboard">
 								<i class="icon-home4"></i>
 								<span>
 									Dashboard									
@@ -459,23 +459,48 @@
 								<li class="nav-item"><a th:href="@{/employee-list}" class="nav-link" id="employeeListNav"><i class="icon-user-tie"></i> Employee List</a></li>
 								<li class="nav-item"><a th:href="@{/clearance-list}" class="nav-link" id="clearanceListNav"><i class="icon-paste2"></i> Clearance List</a></li>
 								<!--
-								<li class="nav-item nav-item-submenu">
+								<li class="nav-item"><a th:href="@{/employee-reports}" class="nav-link" id="clearanceListNav"><i class="icon-paste2"></i> Reports</a></li>
+								
+								
+								<li class="nav-item"><a th:href="@{/appointments}" class="nav-link" id="appointmentsListNav"><i class="icon-user-tie"></i> Appointments</a></li>
+								-->
+								<li class="nav-item nav-item-submenu" id="employeeReportsNav">
 									<a href="#" class="nav-link"><i class="icon-vcard"></i> Reports</a>
 									<ul class="nav nav-group-sub">
 										<li class="nav-item">
-											<a th:href="@{/degree-levels}" class="nav-link"><i class="icon-magazine"></i>Personal Data Sheet</a>
+											<a th:href="@{/employee-reports}" class="nav-link" id="employeeReportListNav"><i class="icon-paste2"></i>Individual Employee Reports</a>
 										</li>
 										<li class="nav-item">
-											<a th:href="@{/degree-levels}" class="nav-link"><i class="icon-magazine"></i>Employee List Report</a>
+											<a th:href="@{/separation-report}" class="nav-link" id="separationReportNav"><i class="icon-magazine"></i>Report on Separation</a>
 										</li>
 										<li class="nav-item">
-											<a th:href="@{/degree-levels}" class="nav-link"><i class="icon-magazine"></i>Clearance List Report</a>
+											<a th:href="@{/accession-report}" class="nav-link" id="accessionReportNav"><i class="icon-magazine"></i>Report on Accession</a>
 										</li>
+										
+										<li class="nav-item">
+											<a th:href="@{/position-desc-form-report}" class="nav-link" id="positionDescFormReportNav"><i class="icon-magazine"></i>Position Description Form Report</a>
+										</li>
+																			
+										<li class="nav-item">
+											<a th:href="@{/rai-report}" class="nav-link" id="raiReportNav"><i class="icon-magazine"></i>Report on Appointments (RAI)</a>
+										</li>
+										
+										
+										
 									</ul>
 								</li>            
-								-->                                       														
+								                                  														
 							</ul>
 						</li>
+						<!--<li class="nav-item nav-item-submenu" id="employeeManagementNav">
+							<a href="#" class="nav-link"><i class="icon-vcard"></i> <span>Report Management</span></a>
+							<ul class="nav nav-group-sub" data-submenu-title="Report Management">
+								<li class="nav-item"><a th:href="@{/viewCsNo4/1}" class="nav-link" id="employeeListNav"><i class="icon-user-tie"></i> CS Form No. 4</a></li>
+								<li class="nav-item"><a th:href="@{/viewCsNo33/1}" class="nav-link" id="clearanceListNav"><i class="icon-paste2"></i> CS Form No. 33-B</a></li>
+								<li class="nav-item"><a th:href="@{/viewEmploymentCertificate/1}" class="nav-link" id="employeeListNav"><i class="icon-user-tie"></i> Employment Certificate</a></li>
+								                                      														
+							</ul>
+						</li>-->
 						
 						<li class="nav-item nav-item-submenu" id="systemSettingsNav">
 							<a href="#" class="nav-link"><i class="icon-gear"></i> <span>System Settings</span></a>
@@ -496,6 +521,7 @@
 								<li class="nav-item"><a th:href="@{/schools}" class="nav-link" id="schoolNav"><i class="icon-graduation2"></i>School</a></li>
 								<li class="nav-item"><a th:href="@{/scholarships}" class="nav-link" id="scholarshipNav"><i class="icon-graduation2"></i>Scholarship</a></li>
 								<li class="nav-item"><a th:href="@{/divisions}" class="nav-link" id="divisionNav"><i class="icon-wall"></i> Divisions</a></li>
+								<li class="nav-item"><a th:href="@{/districts}" class="nav-link" id="districtNav"><i class="icon-wall"></i> Districts</a></li>
 								<li class="nav-item"><a th:href="@{/document-types}" class="nav-link" id="documentTypeNav"><i class="icon-images2"></i> Document Type</a></li>
 								<li class="nav-item"><a th:href="@{/professions}" class="nav-link" id="professionNav"><i class="icon-brain"></i>Profession</a></li>
 								<li class="nav-item"><a th:href="@{/employee-status}" class="nav-link" id="employeeStatusNav"><i class="icon-office"></i>Employee Status</a></li>

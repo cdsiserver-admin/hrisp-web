@@ -2,7 +2,6 @@ package com.ian.web.employee.educationalbg;
 
 import java.time.LocalDate;
 
-import javax.persistence.CascadeType;
 import javax.persistence.Entity;
 import javax.persistence.FetchType;
 import javax.persistence.GeneratedValue;
@@ -10,15 +9,12 @@ import javax.persistence.GenerationType;
 import javax.persistence.Id;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
-import javax.persistence.OneToOne;
 import javax.persistence.Table;
 import javax.persistence.Transient;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.multipart.MultipartFile;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.ian.web.employee.Employee;
 import com.ian.web.systemsettings.academichonors.AcademicHonors;
 import com.ian.web.systemsettings.degree_courses.DegreeCourses;
@@ -84,6 +80,10 @@ public class EducationalBackground {
 	private MultipartFile attachedFile;	
 
 	public String getDateToString(){
-		return startDate.getMonth()+" "+startDate.getYear()+" - "+endDate.getMonth()+" "+endDate.getYear();
+		if(startDate != null && endDate != null) {
+			return startDate.getMonth()+" "+startDate.getYear()+" - "+endDate.getMonth()+" "+endDate.getYear();
+		} else {
+			return "";
+		}		
 	}
 }

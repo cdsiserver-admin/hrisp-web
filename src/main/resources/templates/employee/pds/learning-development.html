@@ -81,13 +81,20 @@
 												<option th:each="type: ${learningTypeList}" th:value="${type.typeName}" th:text="${type.typeName}"></option>
 											</select>
 										</div>
+										<!--
 										<div class="col-sm-4">
 											<label for="providers">Providers</label>
 											<select name="providers" id="providers" th:field="*{providers}" class="form-control">
 												<option value="Civil Service Commission">CIVIL SERVICE COMMISSION (CSC)</option>
 												<option value="DEPARTMENT OF HEALTH">DEPARTMENT OF HEALTH (DOH)</option>
 												<option value="GOOGLE">GOOGLE</option>
-											</select>
+											</select>											
+										</div>
+										-->
+										<div class="col-sm-4">
+											<label for="titleOfSeminar">Providers</label>
+											<span class="validationError text-danger" th:if="${#fields.hasErrors('providers')}" th:errors="*{providers}"></span>
+											<input id="providers" name="providers" th:field="*{providers}" placeholder="Provider" type="text" class="form-control required-field-hrisp" >
 										</div>
 									</div>
 

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.validation.Valid;
@@ -56,6 +57,8 @@ public class EmployeeController {
 	private final EmpReferencesRepository empReferencesRepository;
 	private final GovermentIssuedIdRepository govermentIssuedIdRepository;
 	
+	
+	
 	@GetMapping("/employee/datalist")
     public ResponseEntity<FlexDatalistResult> doctorsFlexDatalist() {
         Set<Employee> allEmployeeSet = new HashSet<>(employeeRepository.findAll());
@@ -64,7 +67,10 @@ public class EmployeeController {
 	
 	@GetMapping("/employee-list")
 	public String listAll(Model model) {
-		Iterable<Employee> employeeList = employeeRepository.findAll();
+		List<Employee> employeeList = employeeRepository.findAll()
+			    .stream()
+			    .filter(e -> e.getId() != 1L)
+			    .collect(Collectors.toList());
 		model.addAttribute("employeeList", employeeList);
 		model.addAttribute("employeeStatusList", employeeStatusRepository.findAll());
 		model.addAttribute("divisionList", divisionRepository.findAll());
@@ -214,6 +220,9 @@ public class EmployeeController {
 			return "redirect:/employee/"+employee.getId()+"/"+showMode+"/"+employee.getEmpHashCode();
 		}
 	}
+	
+	
+			
 	
 	public static String generateAlphanumericHash() {
         String uuid = UUID.randomUUID().toString().replaceAll("-", "");

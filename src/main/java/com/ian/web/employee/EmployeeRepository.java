@@ -12,9 +12,13 @@ import org.springframework.data.jpa.repository.Query;
 
 @Repository
 public interface EmployeeRepository  extends JpaRepository<Employee, Long> {
+	Optional<Employee> findByPlantillaNo(String plantillaNo);
+	List<Employee> findByFirstNameAndLastName(String firstName, String lastName);
+	Optional<Employee> findByEmpNo(String empNo);
 	Optional<Employee> findByUsername(String username);
 	Optional<Employee> findByIdAndEmpHashCode(long id, String empHashCode);
 	Optional<Employee> findById(long id);
+	List<Employee> findByEmpNoOrPlantillaNo(String empNo, String plantillaNo);
 
 	List<Employee> findByFirstNameAndLastNameAndBirthdate(String firstName, String lastName, LocalDate birthDate);
 	

@@ -118,8 +118,8 @@ public class EducationalBackgroundController {
 			model.addAttribute("educationalBgList", educationalBgListNew);
 			
 			model.addAttribute("degreeLevelList", degreeLevelRepository.findAll());
-			model.addAttribute("schoolList", schoolRepository.findAll());
-			model.addAttribute("degreeCourseList", degreeCoursesRepository.findAll());
+			model.addAttribute("schoolList", schoolRepository.findAllByOrderBySchoolNameAsc());
+			model.addAttribute("degreeCourseList", degreeCoursesRepository.findAllByOrderByDegreeCourseNameAsc());
 			model.addAttribute("scholarshipList", scholarshipRepository.findAll());			
 			model.addAttribute("academicHonorsList", academicHonorsRepository.findAll());
 			

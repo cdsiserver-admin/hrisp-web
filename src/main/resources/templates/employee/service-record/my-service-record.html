@@ -95,7 +95,7 @@
 											<div class="col-sm-3">
 												<label for="salary">Salary</label>
 												<span class="validationError text-danger" th:if="${#fields.hasErrors('salary')}" th:errors="*{salary}"></span>
-												<input id="salary" name="salary" th:value="${salary}" type="number" class="form-control required-field-hrisp">										
+												<input id="salary" name="salary" th:value="${salary}" type="number" step="0.01" class="form-control required-field-hrisp">										
 											</div>   																			
 										</div>
 									</div>		

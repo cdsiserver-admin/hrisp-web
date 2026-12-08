@@ -57,7 +57,7 @@
 															<option value=''>- Select Division Head -</option>
 															<option th:each="employee : ${employeeList}"
 																	th:value="${employee.id}"
-																	th:text="${employee.fullName}">xxx</option>
+																	th:text="${employee.displayName}">xxx</option>
 														</select>
 										
 										<input type="text" th:field="*{approver1.id}" 

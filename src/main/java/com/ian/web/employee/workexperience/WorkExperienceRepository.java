@@ -12,4 +12,5 @@ import com.ian.web.employee.educationalbg.EducationalBackground;
 @Repository
 public interface WorkExperienceRepository extends JpaRepository<WorkExperience, Long> {
     List<WorkExperience> findByEmployeeId(Long id);
+    List<WorkExperience> findByEmployeeIdOrderByDateFromDesc(Long id);
 }

@@ -108,9 +108,15 @@
 										<div class="col-sm-6">
 											<label for="appointmentStatus">Appointment Status</label>
 											<span class="validationError text-danger" th:if="${#fields.hasErrors('appointmentStatus')}" th:errors="*{appointmentStatus}"></span>
+											
 											<select name="appointmentStatus" id="appointmentStatus" th:field="*{appointmentStatus}" class="form-control">
 												<option value="CASUAL">CASUAL</option>
 												<option value="CONTRACTUAL">CONTRACTUAL</option>
+												<option value="PERMANENT">PERMANENT</option>
+												<option value="TEMPORARY">TEMPORARY</option>
+												<option value="NO-EMP-STATUS">NO-EMP-STATUS</option>
+												<option value="ELECTIVE">ELECTIVE</option>
+												<option value="JOB ORDER">JOB ORDER</option>
 											</select>
 										</div>
 										<div class="col-sm-6">

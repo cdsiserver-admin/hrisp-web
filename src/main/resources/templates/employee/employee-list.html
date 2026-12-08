@@ -224,7 +224,7 @@
 									<div class="form-group">
 										<div class="row">    
 											<div class="col-sm-4">
-												<label for="sssNo">Position Title</label>
+												<label for="positionTitle">Position Title</label>
 												<select th:field="*{positionTitle.id}" id="positionTitle" class="form-control required-field-hrisp">
 									               	<option selected value="">SELECT VALUE</option>
 									               	<option th:each="positionTitle : ${positionTitleList}" th:value="${positionTitle.id}" th:text="${positionTitle.positionTitleName}">positionTitleName</option>
@@ -647,7 +647,7 @@
 										</div>
 									</td>
 									
-									<td th:text="${employee.getFullName()}">Full Name</td>
+									<td th:text="${employee.getDisplayName()}">Full Name</td>
 									<td th:text="${employee.getEmpNo()}">Status</td>
 									<td th:text="${employee.getPlantillaNo()}">Status</td>
 									<td th:text="${employee.getPositionTitle().getPositionTitleName()}">Status</td>

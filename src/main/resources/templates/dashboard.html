@@ -65,10 +65,10 @@
 									</div>
 								</div>
 							</div>
-							
+							<!--
 							<div class="row">			
 								<div class="col-lg-12 offset-lg-0">									
-									<!-- Basic pie -->
+									
 									<div class="card">
 										<div class="card-header header-elements-inline">
 											<h5 class="card-title">Number of Actual Employees</h5>
@@ -87,11 +87,12 @@
 											</div>
 										</div>
 									</div>
-									<!-- /basic pie -->
+									 
 								</div>
 								
 								
 							</div>
+							-->
 							
 							<div class="row">			
 								<div class="col-lg-12 offset-lg-0">									
@@ -505,7 +506,7 @@
 
                 $.each(clearances, function(index, clearance) {
                     var row = "<tr>" +
-                        "<td>" + clearance.employee.fullName + "</td>" +
+                        "<td>" + clearance.employee.displayName + "</td>" +
                         "<td>" + clearance.transDate + "</td>" +
                         "<td>" + clearance.effectiveDate + "</td>" +
                         "<td>" + clearance.purpose + "</td>" +

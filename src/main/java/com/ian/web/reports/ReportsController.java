@@ -3,6 +3,7 @@ package com.ian.web.reports;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.SequenceInputStream;
 import java.math.BigDecimal;
@@ -14,7 +15,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
+import javax.servlet.ServletOutputStream;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -24,9 +27,13 @@ import org.springframework.ui.Model;
 import org.springframework.util.ResourceUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ian.web.common.model.UXMessage;
 import com.ian.web.employee.Employee;
 import com.ian.web.employee.EmployeeRepository;
+import com.ian.web.employee.PdsCountDto;
 import com.ian.web.employee.approvers.ClearanceApprovers;
 import com.ian.web.employee.approvers.ClearanceApproversRepository;
 import com.ian.web.employee.approvers.ServiceRecordSignatory;
@@ -60,12 +67,16 @@ import com.ian.web.employee.workexperience.WorkExperience;
 import com.ian.web.employee.workexperience.WorkExperienceRepository;
 import com.ian.web.systemsettings.division.DivisionRepository;
 import com.ian.web.systemsettings.employee_status.EmployeeStatusRepository;
+import com.ian.web.systemsettings.position_title.PositionDescriptionForm;
+import com.ian.web.systemsettings.position_title.PositionDescriptionFormRepository;
+import com.ian.web.systemsettings.position_title.PositionTitle;
 import com.ian.web.systemsettings.position_title.PositionTitleRepository;
 
 import lombok.RequiredArgsConstructor;
 import net.sf.jasperreports.engine.JREmptyDataSource;
 import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JRPrintPage;
+import net.sf.jasperreports.engine.JasperCompileManager;
 import net.sf.jasperreports.engine.JasperExportManager;
 import net.sf.jasperreports.engine.JasperFillManager;
 import net.sf.jasperreports.engine.JasperPrint;
@@ -73,6 +84,8 @@ import net.sf.jasperreports.engine.JasperReport;
 import net.sf.jasperreports.engine.JasperRunManager;
 import net.sf.jasperreports.engine.data.JRBeanCollectionDataSource;
 import net.sf.jasperreports.engine.util.JRLoader;
+import java.time.Month;
+import org.springframework.web.bind.annotation.ModelAttribute;
 
 @Controller
 @RequiredArgsConstructor
@@ -101,11 +114,1037 @@ public class ReportsController {
 	private final ClearanceApproversRepository clearanceApproversRepository;
 	private final ServiceRecordReportRequestRepository serviceRecordReportRequestRepository;
 	private final ServiceRecordSignatoryRepository serviceRecordSignatoryRepository;
+	private final PositionDescriptionFormRepository positionDescriptionFormRepository;
 	
 	private final ResourceLoader resourceLoader;
 	
-	@GetMapping("/viewPds/{employeeId}")	
-	public void viewAllEmployeeAppointmentReport(Model model, @PathVariable long employeeId, HttpServletRequest request, HttpServletResponse response) throws JRException, Exception {
+	@GetMapping("/viewRaiReport")
+    public void viewRaiReport(@ModelAttribute RaiReportDto raiReportDto, HttpServletRequest request, HttpServletResponse response) throws JRException, Exception {
+        
+//		Optional<PositionDescriptionForm> optional = positionDescriptionFormRepository.findById(1);
+//		PositionDescriptionForm positionDescriptionForm = optional.orElseGet(() -> new PositionDescriptionForm());		
+		
+		
+		
+		response.setContentType("application/pdf");
+		
+		 // 1. Convert month name and year string to integers
+	    int monthNumber = Month.valueOf(raiReportDto.getMonth().toUpperCase()).getValue();
+	    int yearNumber = Integer.parseInt(raiReportDto.getYear());
+		
+		 // 2. Call the updated repository method
+	    List<ServiceRecord> accendedEmployees = serviceRecordRepository.findByEntranceDateMonthAndYear(monthNumber, yearNumber);
+	    
+	    int ctr = 1;
+
+	    List<RaiDetailDto> dataList = new ArrayList<>();
+	    for (ServiceRecord record : accendedEmployees) {
+	    	RaiDetailDto dto = new RaiDetailDto();
+
+	    	dto.setD1(ctr+"");
+	    	dto.setD2(formatDate(record.getEntranceDate()));
+			dto.setD3(getStringValue(record.getEmployee().getLastName()));
+			dto.setD4(getStringValue(record.getEmployee().getFirstName()));
+			dto.setD5(getStringValue(record.getEmployee().getSuffix()));
+			dto.setD6(getStringValue(record.getEmployee().getMiddleName()));
+			
+			if(record.getPositionTitle() != null) {
+				dto.setD7(getStringValue(record.getPositionTitle().getPositionTitleName()));
+			} else {
+				dto.setD7("");
+			}
+			//Ian
+			dto.setD8(getStringValue(record.getPlantillaNo()));
+			dto.setD9(getStringValue(getStringValueFromInt(record.getSalaryGrade()) + "-" + getStringValueFromInt(record.getStepInc())));
+//			dto.setD9(record.getSalaryGrade().toString());
+			
+//			Double annualSalary = record.getSalary() * 13;
+			
+			dto.setD10(getFormattedAmountWithoutDecimal(record.getSalary()));
+			dto.setD11(record.getEmployeeStatus().getEmployeeStatusName());
+			dto.setD12("N/A"); //period
+			dto.setD13(record.getStatusOfAppointment());
+			
+			
+			String datePublication = "";
+			
+			if (record.getPublicationDateFrom() != null && record.getPublicationDateTo() != null) {
+				datePublication = formatDate(record.getPublicationDateFrom()) + "-" + formatDate(record.getPublicationDateTo());
+			}
+			
+			dto.setD14(datePublication);
+			dto.setD15(getStringValue(record.getModeOfPublication()));
+			dto.setD16(getStringValue(record.getValidateInv()));
+			dto.setD17(formatDate(record.getDateOfActionCscAction()));
+			dto.setD18(formatDate(record.getDateOfReleaseCscAction()));
+			dto.setD19(getStringValue(record.getAgencyReceivingOfficer())); 
+			
+			ctr++;
+
+            dataList.add(dto);
+        }
+	    
+	    //check if dataList is empty if yes assign dummy data to show the report by default
+	    if (dataList.isEmpty()) {
+	    	RaiDetailDto dummyData = new RaiDetailDto();
+			dummyData.setD1("1");
+			dummyData.setD2("");
+			dummyData.setD3("");
+			dummyData.setD4("");
+			dummyData.setD5("");
+			dummyData.setD6("");
+			dummyData.setD7("");
+			dummyData.setD8("");
+			dummyData.setD9("");
+			dummyData.setD10("");
+			dummyData.setD11("");
+			dummyData.setD12("");
+			dummyData.setD13("");
+			dummyData.setD14("");
+			dummyData.setD15("");
+			dummyData.setD16("");
+			dummyData.setD17("");
+			dummyData.setD18("");
+			dummyData.setD19("");
+			
+			dataList.add(dummyData);
+	    }
+
+		InputStream reportStream = Thread.currentThread().getContextClassLoader().getResourceAsStream( "jasper/reports/RAI-REPORT.jasper");
+		Map<String, Object> map = populateMapRsiRptP1(raiReportDto);
+		
+		InputStream reportStream2 = Thread.currentThread().getContextClassLoader().getResourceAsStream( "jasper/reports/RAI-REPORT-PAGE2.jasper");
+		Map<String, Object> map2 = populateMapRsiRptP2(raiReportDto);
+		
+		List<ServiceRecordReportDto> reportList = new ArrayList<>(); 
+		ServiceRecordReportDto x = new ServiceRecordReportDto();
+		x.setStation("test");
+		
+		reportList.add(x);
+		
+		JRBeanCollectionDataSource beanColDataSource = new JRBeanCollectionDataSource(dataList);
+		
+		JasperPrint jasperPrint1 = JasperFillManager.fillReport(reportStream, map, beanColDataSource);
+		JasperPrint jasperPrint2 = JasperFillManager.fillReport(reportStream2, map2, new JREmptyDataSource());
+
+		
+		List<JRPrintPage> pages2 = jasperPrint2.getPages();
+        for (JRPrintPage page : pages2) {
+            jasperPrint1.addPage(page);
+        }        
+
+        JasperExportManager.exportReportToPdfStream(jasperPrint1, response.getOutputStream());
+
+    }
+	
+	
+	@GetMapping("/viewPositionDescForm/{id}")	
+	public void viewPositionDescForm(Model model, @PathVariable long id, HttpServletRequest request, HttpServletResponse response) throws JRException, Exception {
+		
+		Optional<PositionDescriptionForm> optional = positionDescriptionFormRepository.findById(id);
+		PositionDescriptionForm positionDescriptionForm = optional.orElseGet(() -> new PositionDescriptionForm());		
+		
+		List<ServiceRecordReportDto> reportList = new ArrayList<>(); 
+		ServiceRecordReportDto x = new ServiceRecordReportDto();
+		x.setStation("test");
+		
+		reportList.add(x);
+		
+		JRBeanCollectionDataSource beanColDataSource = new JRBeanCollectionDataSource(reportList);
+		
+		response.setContentType("application/pdf");
+
+		InputStream reportStream = Thread.currentThread().getContextClassLoader().getResourceAsStream( "jasper/reports/PositionDescFormPage1.jasper");
+		Map<String, Object> map = populateMapPostionDescRptP1(positionDescriptionForm);
+		
+		InputStream reportStream2 = Thread.currentThread().getContextClassLoader().getResourceAsStream( "jasper/reports/PositionDescFormPage2.jasper");
+		Map<String, Object> map2 = populateMapPostionDescRptP2(positionDescriptionForm);
+		
+		JasperPrint jasperPrint1 = JasperFillManager.fillReport(reportStream, map, new JREmptyDataSource());
+		JasperPrint jasperPrint2 = JasperFillManager.fillReport(reportStream2, map2, new JREmptyDataSource());
+
+		
+		List<JRPrintPage> pages2 = jasperPrint2.getPages();
+        for (JRPrintPage page : pages2) {
+            jasperPrint1.addPage(page);
+        }        
+
+        JasperExportManager.exportReportToPdfStream(jasperPrint1, response.getOutputStream());
+
+	}
+	
+	private Map<String, Object> populateMapPostionDescRptP2(PositionDescriptionForm obj) throws FileNotFoundException {
+        Map<String, Object> map = new HashMap<>();
+
+        // --- Setup and Background Image ---
+        File file = ResourceUtils.getFile("classpath:static/images/PositionDecFormPage2_v2.jpg");
+        String bgImg = file.getAbsolutePath();
+        map.put("FormBg2", bgImg);
+        
+        // Box 20: Job Summary
+        map.put("JOB_SUMMARY", getStringValue(obj.getJobSummary()));
+
+        // Box 21: Qualification Standards
+        map.put("QS_EDUCATION", getStringValue(obj.getQsEducation()));
+        map.put("QS_EXPERIENCE", getStringValue(obj.getQsExperience()));
+        map.put("QS_TRAINING", getStringValue(obj.getQsTraining()));
+        map.put("QS_ELIGIBILITY", getStringValue(obj.getQsEligibility()));
+
+        // Box 21e & 21f: Competencies
+        map.put("CORE_COMPETENCIES", getStringValue(obj.getCoreCompetencies()));
+        map.put("CORE_COMPETENCY_LEVEL", getStringValue(obj.getCoreCompetencyLevel()));
+        map.put("LEADERSHIP_COMPETENCIES", getStringValue(obj.getLeadershipCompetencies()));
+        map.put("LEADERSHIP_COMPETENCY_LEVEL", getStringValue(obj.getLeadershipCompetencyLevel()));
+
+        // Box 22: Statement of Duties and Responsibilities
+        map.put("DUTY_DESCRIPTION", getStringValue(obj.getDutyDescription()));
+        map.put("DUTY_PERCENTAGE", getStringValue(obj.getDutyPercentage()));
+        map.put("DUTY_COMPETENCY", getStringValue(obj.getDutyCompetencyLevel()));
+
+        // Box 23: Signatures
+        map.put("EMPLOYEE_NAME", getStringValue(obj.getEmployeeName()));
+        map.put("SUPERVISOR_NAME", getStringValue(obj.getSupervisorName()));
+
+        return map;
+    }
+	
+	//PositionDecFormPage2_v2.jpg
+		private Map<String, Object> populateMapPostionDescRptP2Backup(PositionDescriptionForm obj) throws FileNotFoundException {
+		    Map<String, Object> map = new HashMap<>();
+
+		    // --- Setup and Background Image ---
+		    // Retrieves the background image file from the classpath.
+		    File file = ResourceUtils.getFile("classpath:static/images/PositionDecFormPage2_v2.jpg");
+		    String bgImg = file.getAbsolutePath();
+		    map.put("FormBg2", bgImg);
+		    
+		 // Box 20: Job Summary
+		    map.put("JOB_SUMMARY", "Provides overall management of the Human Resource functions which include recruitment, selection and placement, learning and development, performance management, and rewards and recognition in accordance with the Civil Service rules and regulations.");
+
+		    // Box 21: Qualification Standards
+		    map.put("QS_EDUCATION", "Bachelor's degree relevant to the job");
+		    map.put("QS_EXPERIENCE", "2 years of relevant experience");
+		    map.put("QS_TRAINING", "8 hours of relevant training");
+		    map.put("QS_ELIGIBILITY", "Career Service (Professional)");
+
+		    // Box 21e & 21f: Competencies
+		    map.put("CORE_COMPETENCIES", "Exemplifying Integrity\nDelivering Service Excellence\nSolving Problems and Making Decisions");
+		    map.put("CORE_COMPETENCY_LEVEL", "Advanced");
+		    map.put("LEADERSHIP_COMPETENCIES", "Building Collaborative and Inclusive Working Relationships\nManaging Performance and Coaching for Results\nLeading Change");
+		    map.put("LEADERSHIP_COMPETENCY_LEVEL", "Advanced");
+
+		    // Box 22: Statement of Duties and Responsibilities (Updated from screenshot)
+		    String dutyDescription = "1. Responsible for safekeeping of confidential documents and record, that require personal attention of the councilor;\n\n" +
+		                             "2. Responsible for typing and encoding personal or confidential letters/correspondence of the office;\n\n" +
+		                             "3. Messengerial functions;\n\n" +
+		                             "4. Performs other functions as may be assigned by the councilor from time to time.";
+		    String dutyPercentage = "50%\n\n25%\n\n15%\n\n10%";
+
+		    map.put("DUTY_DESCRIPTION", dutyDescription);
+		    map.put("DUTY_PERCENTAGE", dutyPercentage);
+		    map.put("DUTY_COMPETENCY", "Competent");
+
+		    // Box 23: Signatures (Assuming names are passed from another source)
+		    map.put("EMPLOYEE_NAME", "JUAN C. DELA CRUZ");
+		    map.put("SUPERVISOR_NAME", "MARIA S. REYES");
+
+		    return map;
+		}
+		
+		private Map<String, Object> populateMapPostionDescRptP1(PositionDescriptionForm obj) throws FileNotFoundException {
+	        Map<String, Object> map = new HashMap<>();
+
+	        // --- Setup and Background Image ---
+	        File file = ResourceUtils.getFile("classpath:static/images/PositionDecFormPage1.jpg");
+	        String bgImg = file.getAbsolutePath();
+	        map.put("FormBg", bgImg);
+
+	        // --- Populating Form Fields based on the obj parameter ---
+
+	        // Box 1-3
+	        map.put("POSITION_TITLE", obj.getPositionTitle() != null ? getStringValue(obj.getPositionTitle().getPositionTitleName().toUpperCase()) : "");
+	        map.put("ITEM_NUMBER", getStringValue(obj.getItemNumber()));
+	        map.put("SALARY_GRADE", getStringValue(obj.getSalaryGrade()));
+
+	        // Box 4: Local Government Position (Using "X" for checked, "" for unchecked)
+	        map.put("LGU_PROVINCE", obj.isLguProvince() ? "X" : "");
+	        map.put("LGU_CITY", obj.isLguCity() ? "X" : "");
+	        map.put("LGU_MUNICIPALITY", obj.isLguMunicipality() ? "X" : "");
+	        map.put("LGU_CLASS_1", obj.isLguClass1() ? "X" : "");
+	        map.put("LGU_CLASS_2", obj.isLguClass2() ? "X" : "");
+	        map.put("LGU_CLASS_3", obj.isLguClass3() ? "X" : "");
+	        map.put("LGU_CLASS_4", obj.isLguClass4() ? "X" : "");
+	        map.put("LGU_CLASS_5", obj.isLguClass5() ? "X" : "");
+	        map.put("LGU_CLASS_6", obj.isLguClass6() ? "X" : "");
+	        map.put("LGU_CLASS_SPECIAL", obj.isLguClassSpecial() ? "X" : "");
+
+	        // Box 5-8
+	        map.put("DEPARTMENT_AGENCY", getStringValue(obj.getDepartmentAgency()));
+	        map.put("BUREAU_OFFICE", getStringValue(obj.getBureauOffice()));
+	        map.put("BRANCH_DIVISION", getStringValue(obj.getBranchDivision()));
+	        map.put("WORKSTATION", getStringValue(obj.getWorkstation()));
+
+	        // Box 9-12
+	        map.put("PRESENT_APPROP_ACT", getStringValue(obj.getPresentAppropriationAct()));
+	        map.put("PREVIOUS_APPROP_ACT", getStringValue(obj.getPreviousAppropriationAct()));
+	        map.put("SALARY_AUTHORIZED", getStringValue(obj.getSalaryAuthorized()));
+	        map.put("OTHER_COMPENSATION", getStringValue(obj.getOtherCompensation()));
+
+	        // Box 13-14
+	        map.put("IMMEDIATE_SUPERVISOR_TITLE", getStringValue(obj.getImmediateSupervisorTitle()));
+	        map.put("NEXT_HIGHER_SUPERVISOR_TITLE", getStringValue(obj.getNextHigherSupervisorTitle()));
+
+	        // Box 15
+	        map.put("SUPERVISED_STAFF_POSITION_TITLE", getStringValue(obj.getSupervisedStaffPositionTitle()));
+	        map.put("SUPERVISED_STAFF_ITEM_NUMBER", getStringValue(obj.getSupervisedStaffItemNumber()));
+
+	        // Box 16
+	        map.put("EQUIPMENT_USED", getStringValue(obj.getEquipmentUsed()));
+
+	        // Box 17: Contacts/Clients/Stakeholders
+	        map.put("CONTACT_INTERNAL_EXEC_OCCASIONAL", "Occasional".equalsIgnoreCase(getStringValue(obj.getContactInternalExec())) ? "X" : "");
+	        map.put("CONTACT_INTERNAL_EXEC_FREQUENT", "Frequent".equalsIgnoreCase(getStringValue(obj.getContactInternalExec())) ? "X" : "");
+	        map.put("CONTACT_INTERNAL_SUPERVISOR_OCCASIONAL", "Occasional".equalsIgnoreCase(getStringValue(obj.getContactInternalSupervisor())) ? "X" : "");
+	        map.put("CONTACT_INTERNAL_SUPERVISOR_FREQUENT", "Frequent".equalsIgnoreCase(getStringValue(obj.getContactInternalSupervisor())) ? "X" : "");
+	        map.put("CONTACT_INTERNAL_NON_SUPERVISOR_OCCASIONAL", "Occasional".equalsIgnoreCase(getStringValue(obj.getContactInternalNonSupervisor())) ? "X" : "");
+	        map.put("CONTACT_INTERNAL_NON_SUPERVISOR_FREQUENT", "Frequent".equalsIgnoreCase(getStringValue(obj.getContactInternalNonSupervisor())) ? "X" : "");
+	        map.put("CONTACT_INTERNAL_STAFF_OCCASIONAL", "Occasional".equalsIgnoreCase(getStringValue(obj.getContactInternalStaff())) ? "X" : "");
+	        map.put("CONTACT_INTERNAL_STAFF_FREQUENT", "Frequent".equalsIgnoreCase(getStringValue(obj.getContactInternalStaff())) ? "X" : "");
+	        map.put("CONTACT_EXTERNAL_PUBLIC_OCCASIONAL", "Occasional".equalsIgnoreCase(getStringValue(obj.getContactExternalPublic())) ? "X" : "");
+	        map.put("CONTACT_EXTERNAL_PUBLIC_FREQUENT", "Frequent".equalsIgnoreCase(getStringValue(obj.getContactExternalPublic())) ? "X" : "");
+	        map.put("CONTACT_EXTERNAL_AGENCIES_OCCASIONAL", "Occasional".equalsIgnoreCase(getStringValue(obj.getContactExternalAgencies())) ? "X" : "");
+	        map.put("CONTACT_EXTERNAL_AGENCIES_FREQUENT", "Frequent".equalsIgnoreCase(getStringValue(obj.getContactExternalAgencies())) ? "X" : "");
+	        map.put("CONTACT_EXTERNAL_OTHERS_TEXT", getStringValue(obj.getContactExternalOthersText()));
+
+	        // Box 18: Working Condition
+	        map.put("WORK_CONDITION_OFFICE_OCCASIONAL", "Occasional".equalsIgnoreCase(getStringValue(obj.getWorkConditionOffice())) ? "X" : "");
+	        map.put("WORK_CONDITION_OFFICE_FREQUENT", "Frequent".equalsIgnoreCase(getStringValue(obj.getWorkConditionOffice())) ? "X" : "");
+	        map.put("WORK_CONDITION_FIELD_OCCASIONAL", "Occasional".equalsIgnoreCase(getStringValue(obj.getWorkConditionField())) ? "X" : "");
+	        map.put("WORK_CONDITION_FIELD_FREQUENT", "Frequent".equalsIgnoreCase(getStringValue(obj.getWorkConditionField())) ? "X" : "");
+	        map.put("WORK_CONDITION_OTHERS_TEXT", getStringValue(obj.getWorkConditionOthersText()));
+
+	        // Box 19
+	        map.put("FUNCTION_OF_UNIT", getStringValue(obj.getFunctionOfUnit()));
+
+	        return map;
+	    }
+		
+		private Map<String, Object> populateMapRsiRptP1(RaiReportDto raiReportDto) throws FileNotFoundException {
+		    Map<String, Object> map = new HashMap<>();
+
+		    map.put("AGENCY", raiReportDto.getAgency());
+		    map.put("PERIOD", raiReportDto.getMonth() + " - " + raiReportDto.getYear());
+		    map.put("CSC_RES_NO", raiReportDto.getResolutionNo());
+		    map.put("CSC_OFFICER", raiReportDto.getCscOfficer());
+	        map.put("DATE_RECEIVED", "");
+		    map.put("SIGNATORY", raiReportDto.getSignatory1());
+		    map.put("SIGNATORY_POSITION", "Highest Ranking HRMO");
+		    map.put("SIGNATORY2", raiReportDto.getSignatory2());
+		    map.put("SIGNATORY_POSITION2", "Agency Head or Authorized Official");
+		    map.put("SIGNATORY3", raiReportDto.getSignatory3());
+		    map.put("SIGNATORY_POSITION3", "CSC Official");
+
+		    return map;
+		}
+		
+		private Map<String, Object> populateMapRsiRptP2(RaiReportDto raiReportDto) throws FileNotFoundException {
+			Map<String, Object> map = new HashMap<>();
+
+		    map.put("signatory4", raiReportDto.getSignatory1());
+		    map.put("signatory5", raiReportDto.getSignatory3());
+		    map.put("position4", "Highest Ranking HRMO");
+		    map.put("position5", "CSC FO Receiving Officer");
+		    
+		    map.put("hrmoComment1", raiReportDto.getHrmoComment1());
+		    map.put("hrmoComment2", raiReportDto.getHrmoComment2());
+		    map.put("hrmoComment3", raiReportDto.getHrmoComment3());
+		    map.put("hrmoComment4", raiReportDto.getHrmoComment4());
+		    map.put("hrmoComment5", raiReportDto.getHrmoComment5());
+		    map.put("hrmoComment6", raiReportDto.getHrmoComment6());
+		    map.put("hrmoComment7", raiReportDto.getHrmoComment7());
+		    
+		    map.put("cscfoComment1", raiReportDto.getCscfoComment1());
+		    map.put("cscfoComment2", raiReportDto.getCscfoComment2());
+		    map.put("cscfoComment3", raiReportDto.getCscfoComment3());
+		    map.put("cscfoComment4", raiReportDto.getCscfoComment4());
+		    map.put("cscfoComment5", raiReportDto.getCscfoComment5());
+		    map.put("cscfoComment6", raiReportDto.getCscfoComment6());
+		    map.put("cscfoComment7", raiReportDto.getCscfoComment7());
+		    
+		    
+		    return map;
+		}
+	
+
+	@GetMapping("/viewReportOfAccession")
+	public void viewReportOfAccession(Model model,
+	                                @RequestParam String signatoryName,
+	                                @RequestParam String signatoryPosition,
+	                                @RequestParam String month, // e.g., "JANUARY"
+	                                @RequestParam String year,  // e.g., "2025"
+	                                HttpServletRequest request, HttpServletResponse response) throws JRException, Exception {
+
+	    // 1. Convert month name and year string to integers
+	    int monthNumber = Month.valueOf(month.toUpperCase()).getValue();
+	    int yearNumber = Integer.parseInt(year);
+
+	    // 2. Call the updated repository method
+	    List<ServiceRecord> accendedEmployees = serviceRecordRepository.findByEntranceDateMonthAndYear(monthNumber, yearNumber);
+
+	    List<ReportOnAccessionSeparationDto> dataList = new ArrayList<>();
+	    for (ServiceRecord record : accendedEmployees) {
+            ReportOnAccessionSeparationDto dto = new ReportOnAccessionSeparationDto();
+
+            dto.setEmpName(getStringValue(record.getEmployee().getFullName()));
+            
+            if (record.getPositionTitle() != null) {
+                dto.setPositionTitle(getStringValue(record.getPositionTitle().getPositionTitleName()));
+            } else {
+            	dto.setPositionTitle("");
+            }
+            
+            dto.setSalaryGrade(getStringValue(getStringValueFromInt(record.getSalaryGrade()) + "-" + getStringValueFromInt(record.getStepInc())));            
+            dto.setLevelOfPosition(getStringValue(record.getLevelOfPosition())); 
+            
+            if (record.getEmployeeStatus() != null) {
+                dto.setStatusOfAppointment(getStringValue(record.getEmployeeStatus().getEmployeeStatusName()));
+            } else {
+            	dto.setStatusOfAppointment("");
+            }            
+            
+            if (record.getEntranceDate() != null) {
+                dto.setEffectivityDate(getStringValue(record.getEntranceDate().minusDays(1).toString()));
+            } else {
+            	dto.setEffectivityDate("");
+            }
+            
+            dto.setModeOfAccession(getStringValue(record.getStatusOfAppointment()));            
+
+            dataList.add(dto);
+        }
+	    
+	    //check if dataList is empty if yes assign dummy data to show the report by default
+	    if (dataList.isEmpty()) {
+	    	ReportOnAccessionSeparationDto dummyData = new ReportOnAccessionSeparationDto();
+			dummyData.setEmpName("");
+			dummyData.setPositionTitle("");
+			dummyData.setSalaryGrade("");    
+			dummyData.setLevelOfPosition(""); 
+			dummyData.setStatusOfAppointment("");
+			dummyData.setEffectivityDate("");
+			dummyData.setModeOfAccession("");        
+			
+			dataList.add(dummyData);
+	    }
+
+	    // This part remains the same...
+	    Map<String, Object> map = new HashMap<>();
+	    map.put("OFFICE_NAME", "CITY COUNCIL, MANILA");
+	    map.put("REPORT_MODE", "MODE OF ACCESSION");
+	    map.put("SIGNATORY", getStringValue(signatoryName));
+        map.put("SIGNATORY_POSITION", getStringValue(signatoryPosition));
+	    map.put("REPORT_NAME", "REPORT ON ACCESSION");
+	    map.put("PERIOD", "For the month of " + getStringValue(month) + ", " + getStringValue(year));
+
+	    JRBeanCollectionDataSource beanColDataSource = new JRBeanCollectionDataSource(dataList);
+	    response.setContentType("application/pdf");
+	    InputStream reportStream = Thread.currentThread().getContextClassLoader().getResourceAsStream("jasper/reports/REPORT-ON-SEPARATION.jasper");
+
+	    if (reportStream == null) {
+	        System.out.println("Jasper report not found.");
+	        // Handle error appropriately
+	        return;
+	    }
+
+	    JasperRunManager.runReportToPdfStream(reportStream, response.getOutputStream(), map, beanColDataSource);
+	}
+	
+	@GetMapping("/viewReportOfSeparation")
+	public void viewRptOfSeparation(Model model,
+	                                @RequestParam String signatoryName,
+	                                @RequestParam String signatoryPosition,
+	                                @RequestParam String month, // e.g., "JANUARY"
+	                                @RequestParam String year,  // e.g., "2025"
+	                                HttpServletRequest request, HttpServletResponse response) throws JRException, Exception {
+
+	    // 1. Convert month name and year string to integers
+	    int monthNumber = Month.valueOf(month.toUpperCase()).getValue();
+	    int yearNumber = Integer.parseInt(year);
+
+	    // 2. Call the updated repository method
+	    List<ServiceRecord> separatedEmployees = serviceRecordRepository.findBySeparationDateMonthAndYear(monthNumber, yearNumber);
+
+	    List<ReportOnAccessionSeparationDto> dataList = new ArrayList<>();
+	    for (ServiceRecord record : separatedEmployees) {
+            ReportOnAccessionSeparationDto dto = new ReportOnAccessionSeparationDto();
+
+            dto.setEmpName(getStringValue(record.getEmployee().getFullName()));
+            
+            if (record.getPositionTitle() != null) {
+                dto.setPositionTitle(getStringValue(record.getPositionTitle().getPositionTitleName()));
+            } else {
+            	dto.setPositionTitle("");
+            }
+            
+            dto.setSalaryGrade(getStringValue(getStringValueFromInt(record.getSalaryGrade()) + "-" + getStringValueFromInt(record.getStepInc())));            
+            dto.setLevelOfPosition(getStringValue(record.getLevelOfPosition())); 
+            
+            if (record.getEmployeeStatus() != null) {
+                dto.setStatusOfAppointment(getStringValue(record.getEmployeeStatus().getEmployeeStatusName()));
+            } else {
+            	dto.setStatusOfAppointment("");
+            }            
+            
+            if (record.getSeparationDate() != null) {
+                dto.setEffectivityDate(getStringValue(record.getSeparationDate().minusDays(1).toString()));
+            } else {
+            	dto.setEffectivityDate("");
+            }
+            
+            dto.setModeOfAccession(getStringValue(record.getSeparationCause()));            
+
+            dataList.add(dto);
+        }
+	    
+	    //check if dataList is empty if yes assign dummy data to show the report by default
+	    if (dataList.isEmpty()) {
+	    	ReportOnAccessionSeparationDto dummyData = new ReportOnAccessionSeparationDto();
+			dummyData.setEmpName("");
+			dummyData.setPositionTitle("");
+			dummyData.setSalaryGrade("");    
+			dummyData.setLevelOfPosition(""); 
+			dummyData.setStatusOfAppointment("");
+			dummyData.setEffectivityDate("");
+			dummyData.setModeOfAccession("");        
+			
+			dataList.add(dummyData);
+	    }
+
+	    // This part remains the same...
+	    Map<String, Object> map = new HashMap<>();
+	    map.put("OFFICE_NAME", "CITY COUNCIL, MANILA");
+	    map.put("REPORT_MODE", "MODE OF SEPARATION");
+	    map.put("SIGNATORY", getStringValue(signatoryName));
+        map.put("SIGNATORY_POSITION", getStringValue(signatoryPosition));
+	    map.put("REPORT_NAME", "REPORT ON SEPARATION");
+	    map.put("PERIOD", "For the month of " + getStringValue(month) + ", " + getStringValue(year));
+
+	    JRBeanCollectionDataSource beanColDataSource = new JRBeanCollectionDataSource(dataList);
+	    response.setContentType("application/pdf");
+	    InputStream reportStream = Thread.currentThread().getContextClassLoader().getResourceAsStream("jasper/reports/REPORT-ON-SEPARATION.jasper");
+
+	    if (reportStream == null) {
+	        System.out.println("Jasper report not found.");
+	        // Handle error appropriately
+	        return;
+	    }
+
+	    JasperRunManager.runReportToPdfStream(reportStream, response.getOutputStream(), map, beanColDataSource);
+	}
+	
+	@GetMapping("/employee-reports")
+	public String viewAppointments(Model model, HttpServletRequest request) {
+		List<Employee> employeeList = employeeRepository.findAll()
+			    .stream()
+			    .filter(e -> e.getId() != 1L)
+			    .collect(Collectors.toList());
+		model.addAttribute("employeeList", employeeList);
+		model.addAttribute("employeeStatusList", employeeStatusRepository.findAll());
+		model.addAttribute("divisionList", divisionRepository.findAll());
+		model.addAttribute("positionTitleList", positionTitleRepository.findAll());
+		model.addAttribute("employee", new Employee());
+		
+		return "employee/reports/employee-list-reports";
+		
+	}
+	
+	@GetMapping("/separation-report")
+	public String viewSeparationReport(Model model, HttpServletRequest request) {		
+		return "employee/reports/separation-report";		
+	}
+	
+	@GetMapping("/accession-report")
+	public String viewAccessionReport(Model model, HttpServletRequest request) {		
+		return "employee/reports/accession-report";		
+	}
+	
+	//rai-report
+	@GetMapping("/rai-report")
+	public String viewRaiReport(Model model, HttpServletRequest request) {		
+		return "employee/reports/rai-report";		
+	}
+	
+	@GetMapping("/viewCs4Rpt")	
+	public void viewCS4Reportv2(Model model, 
+			@RequestParam String id,
+            @RequestParam String signatoryName,
+            @RequestParam String signatoryPosition, 
+            @RequestParam String attestedBy,
+            @RequestParam String attestedByPosition, 
+            HttpServletRequest request, HttpServletResponse response) throws JRException, Exception {
+		
+		long employeeId = Long.parseLong(id);
+		Optional<Employee> optional = employeeRepository.findById(employeeId);
+		Employee employee = optional.orElseGet(() -> new Employee());
+		
+		ServiceRecord sr = serviceRecordRepository.findTopByEmployeeIdOrderByDateFromDesc(employeeId);
+		
+		List<Employee> dataList = new ArrayList<Employee>();		
+		Employee dummyData = new Employee();
+		dummyData.setFirstName("test");
+		
+		dataList.add(dummyData);
+		
+		Map<String, Object> map = new HashMap<String, Object>();
+		
+		if(sr.getEntranceDate() != null) {
+			// Get the month name
+	        String monthName = sr.getEntranceDate().getMonth().toString();
+	        
+	        // Get the day of the month
+	        int dayOfMonth = sr.getEntranceDate().getDayOfMonth();
+	        
+	        // Get the year
+	        int year = sr.getEntranceDate().getYear();
+	        
+	        // Format the month name to title case (e.g., "JANUARY" to "January")
+	        monthName = monthName.substring(0, 1).toUpperCase() + monthName.substring(1).toLowerCase();
+	        String suffixDate = returnSuffixDate(dayOfMonth);
+	        
+	        map.put("date1", dayOfMonth + suffixDate);
+			map.put("date2", monthName + " " + year);
+		} else {
+			map.put("date1", "");
+			map.put("date2", "");
+		}
+		
+		map.put("empName", employee.getFullName().toUpperCase());
+		map.put("officeAssignment", getStringValue(sr.getOfficeAssignment()));
+		
+		String position = getStringValue(sr.getPositionTitle().getPositionTitleName()) + " " + getStringValue(sr.getPositionTitleNotes());
+		
+		map.put("position", position);		
+		map.put("effectiveDate", formatDateWords(sr.getEntranceDate()));
+		
+		map.put("date3", formatDateWords(sr.getEntranceDate()));
+		map.put("location", "Manila");
+		map.put("signatory1", signatoryName);
+		map.put("signatory2", attestedBy);
+		map.put("position1", signatoryPosition);
+		map.put("position2", attestedByPosition);
+		
+		JRBeanCollectionDataSource beanColDataSource = new JRBeanCollectionDataSource(dataList);
+		
+		response.setContentType("application/pdf");
+		
+		InputStream reportStream = Thread.currentThread().getContextClassLoader().getResourceAsStream( "jasper/reports/CSFORMNo4.jasper");
+		
+		
+		if(reportStream == null){
+			System.out.println("reportStream is NULL");
+		}
+		
+		if(response.getOutputStream() == null){
+			System.out.println("response.getOutputStream() is NULL");
+		}
+		
+		JasperRunManager.runReportToPdfStream(reportStream,	response.getOutputStream(), map, beanColDataSource);
+	}
+	
+	@GetMapping("/viewCsNo33")	
+	public void viewCs33Report(Model model, 
+			@RequestParam String id,
+            @RequestParam String signatoryName,
+            @RequestParam String signatoryPosition,			
+			HttpServletRequest request, HttpServletResponse response) throws JRException, Exception {
+		
+		long employeeId = Long.parseLong(id);
+		Optional<Employee> optional = employeeRepository.findById(employeeId);
+		Employee employee = optional.orElseGet(() -> new Employee());
+		
+		ServiceRecord sr = serviceRecordRepository.findTopByEmployeeIdOrderByDateFromDesc(employeeId);
+		
+		List<Employee> dataList = new ArrayList<Employee>();		
+		Employee dummyData = new Employee();
+		dummyData.setFirstName("test");
+		
+		dataList.add(dummyData);
+		
+		Map<String, Object> map = new HashMap<String, Object>();
+		map.put("empName", employee.getFullName().toUpperCase());
+		map.put("employmentStatus", getStringValue(sr.getEmployeeStatus().getEmployeeStatusName()) + " " + getStringValue(sr.getEmploymentStatusNotes()));
+		map.put("position", getStringValue(sr.getPositionTitle().getPositionTitleName()) + " " + getStringValue(sr.getPositionTitleNotes()));		
+		map.put("office", getStringValue(sr.getOfficeAssignment()));
+		double rateDbl = sr.getSalary();
+		String rateInWords = convertAmountInWords(rateDbl);
+		
+		map.put("rate", rateInWords);
+		map.put("appointmentStatus", getStringValue(sr.getStatusOfAppointment()));
+		map.put("vice", getStringValue(sr.getVice()));
+		map.put("viceStatus", getStringValue(sr.getStatusOfSepeparation()));
+		map.put("plantillaNo", getStringValue(sr.getPlantillaNo()));
+//		map.put("pageNo", sr.getPageNo() + "");
+		map.put("pageNo", "");
+		map.put("signatory", signatoryName);
+		map.put("signatoryPosition", signatoryPosition);
+		
+		JRBeanCollectionDataSource beanColDataSource = new JRBeanCollectionDataSource(dataList);
+		
+		response.setContentType("application/pdf");
+		
+		InputStream reportStream = Thread.currentThread().getContextClassLoader().getResourceAsStream( "jasper/reports/CSFORMNo33-B.jasper");
+		
+		
+		if(reportStream == null){
+			System.out.println("reportStream is NULL");
+		}
+		
+		if(response.getOutputStream() == null){
+			System.out.println("response.getOutputStream() is NULL");
+		}
+		
+		JasperRunManager.runReportToPdfStream(reportStream,	response.getOutputStream(), map, beanColDataSource);
+	}
+	
+	@GetMapping("/viewEmploymentCertificate")
+	public void viewEmploymentCertificate(Model model, 
+			@RequestParam String id,
+            @RequestParam String signatoryName,
+            @RequestParam String signatoryPosition,		
+			HttpServletRequest request, HttpServletResponse response) throws JRException, Exception {
+		
+		long employeeId = Long.parseLong(id);
+		Optional<Employee> optional = employeeRepository.findById(employeeId);
+		Employee employee = optional.orElseGet(() -> new Employee());
+		
+		ServiceRecord sr = serviceRecordRepository.findTopByEmployeeIdOrderByDateFromDesc(employeeId);
+		
+		List<Employee> dataList = new ArrayList<Employee>();		
+		Employee dummyData = new Employee();
+		dummyData.setFirstName("test");
+		
+		dataList.add(dummyData);
+		
+		Map<String, Object> map = new HashMap<String, Object>();
+		map.put("empName", employee.getFullName().toUpperCase());
+		map.put("empStatus", sr.getEmployeeStatus().getEmployeeStatusName());
+		map.put("position", sr.getPositionTitle().getPositionTitleName());
+		
+		double rateDbl = sr.getSalary();
+		String rateInWords = convertAmountInWords(rateDbl);
+		
+		map.put("rate", rateInWords);
+		map.put("signatory", signatoryName);
+		map.put("signatoryPosition", signatoryPosition);
+		
+		JRBeanCollectionDataSource beanColDataSource = new JRBeanCollectionDataSource(dataList);
+		
+		response.setContentType("application/pdf");
+		
+		InputStream reportStream = Thread.currentThread().getContextClassLoader().getResourceAsStream( "jasper/reports/CERTIFICATION.jasper");
+		
+		
+		if(reportStream == null){
+			System.out.println("reportStream is NULL");
+		}
+		
+		if(response.getOutputStream() == null){
+			System.out.println("response.getOutputStream() is NULL");
+		}
+		
+		JasperRunManager.runReportToPdfStream(reportStream,	response.getOutputStream(), map, beanColDataSource);
+	}
+	
+	@GetMapping("/viewEmployeeListReport")
+	public void viewEmployeeListReport(Model model, @PathVariable long employeeId, HttpServletRequest request, HttpServletResponse response) throws JRException, Exception {
+		
+	}
+	
+	@GetMapping("/viewServiceRecordRpt")
+	public void viewServiceRecordReportRpt(Model model, @RequestParam String id,
+            @RequestParam String notes,
+            @RequestParam String printDate,
+			HttpServletRequest request, HttpServletResponse response) throws JRException, Exception {
+//		Optional<ServiceRecordReportRequest> optionalSrRequest = serviceRecordReportRequestRepository.findById(recordId);
+//		ServiceRecordReportRequest srReportRequest = optionalSrRequest.orElseGet(() -> new ServiceRecordReportRequest());
+		
+		long employeeId = Long.parseLong(id);
+		Optional<Employee> optional = employeeRepository.findById(employeeId);
+		Employee employee = optional.orElseGet(() -> new Employee());
+		
+		List<ServiceRecord> list = serviceRecordRepository.findByEmployeeId(employeeId);
+		
+		
+		List<ServiceRecordReportDto> reportList = new ArrayList<>(); 
+		
+		for(ServiceRecord sr : list) {
+			reportList.add(convertToDto(sr));
+		}
+		
+		Optional<ServiceRecordSignatory> srsOptional = serviceRecordSignatoryRepository.findAll().stream().findFirst();
+		
+		ServiceRecordSignatory srsObj = new ServiceRecordSignatory();
+		if(srsOptional.isPresent()) {
+			srsObj = srsOptional.get();		
+		}
+		
+		
+		
+		Map<String, Object> map = new HashMap<String, Object>();
+		map.put("Surname", employee.getLastName());
+		map.put("Given_Name", employee.getFirstName());	
+		map.put("Middle_Name", employee.getMiddleName());	
+		map.put("BirthDate", formatDate(employee.getBirthdate()));	
+		map.put("BirthPlace", employee.getBirthPlace());	
+		map.put("Purpose", notes != null ? notes : "");	
+		map.put("Officer", srsObj.getSignatory() != null ? srsObj.getSignatory() : "");	
+		map.put("OfficerPosition", srsObj.getPosition() != null ? srsObj.getPosition() : "");	
+		
+//		map.put("Officer", "");	
+//		map.put("OfficerPosition", "");	
+		LocalDate date = LocalDate.parse(printDate);
+		map.put("signDate", formatDate(date.plusDays(1)));	
+		
+//		JRBeanCollectionDataSource beanColDataSource = new JRBeanCollectionDataSource(reportList);
+//		
+//		response.setContentType("application/pdf");
+//		
+//		InputStream reportStream = Thread.currentThread().getContextClassLoader().getResourceAsStream( "jasper/reports/ServiceRecord.jasper");
+//		
+//		
+//		if(reportStream == null){
+//			System.out.println("reportStream is NULL");
+//		}
+//		
+//		if(response.getOutputStream() == null){
+//			System.out.println("response.getOutputStream() is NULL");
+//		}
+//		
+//		JasperRunManager.runReportToPdfStream(reportStream,	response.getOutputStream(), map, beanColDataSource);
+		
+		InputStream jrxmlStream = Thread.currentThread()
+				.getContextClassLoader()
+				.getResourceAsStream("jasper/reports/ServiceRecord.jrxml");
+
+			if (jrxmlStream == null) {
+				throw new RuntimeException("JRXML file not found: jasper/reports/ServiceRecord.jrxml");
+			}
+
+			JasperReport jasperReport = JasperCompileManager.compileReport(jrxmlStream);
+			JRBeanCollectionDataSource dataSource = new JRBeanCollectionDataSource(reportList);
+
+			// Fill the report
+			JasperPrint jasperPrint = JasperFillManager.fillReport(jasperReport, map, dataSource);
+
+			// Set response type and stream PDF output
+			response.setContentType("application/pdf");
+			try (ServletOutputStream outputStream = response.getOutputStream()) {
+				JasperExportManager.exportReportToPdfStream(jasperPrint, outputStream);
+				outputStream.flush();
+			}
+		
+	}
+	
+	@GetMapping("/viewServiceRecordReport/{employeeId}")
+	public void viewServiceRecordReport(Model model, @PathVariable long employeeId, HttpServletRequest request, HttpServletResponse response) throws JRException, IOException {
+		List<ServiceRecord> list = serviceRecordRepository.findByEmployeeId(employeeId);
+		Optional<Employee> optional = employeeRepository.findById(employeeId);
+		Employee employee = optional.orElseGet(() -> new Employee());
+
+		List<ServiceRecordReportDto> reportList = new ArrayList<>();
+		for (ServiceRecord sr : list) {
+			reportList.add(convertToDto(sr));
+		}
+		
+		Optional<ServiceRecordReportRequest> optionalServiceRecordRqst = serviceRecordReportRequestRepository.findFirstByEmployeeIdOrderByIdDesc(employeeId);
+		
+		Optional<ServiceRecordSignatory> srsOptional = serviceRecordSignatoryRepository.findAll().stream().findFirst();
+		
+		ServiceRecordSignatory srsObj = new ServiceRecordSignatory();
+		if(srsOptional.isPresent()) {
+			srsObj = srsOptional.get();		
+		}
+		
+		ServiceRecordReportRequest serviceRecordRqstObj = new ServiceRecordReportRequest();
+		if(optionalServiceRecordRqst.isPresent()) {
+			serviceRecordRqstObj = optionalServiceRecordRqst.get();		
+		}
+
+		Map<String, Object> map = new HashMap<>();
+		map.put("Surname", employee.getLastName());
+		map.put("Given_Name", employee.getFirstName());	
+		map.put("Middle_Name", employee.getMiddleName());	
+		map.put("BirthDate", formatDate(employee.getBirthdate()));	
+		map.put("BirthPlace", employee.getBirthPlace());	
+		map.put("Purpose", serviceRecordRqstObj.getNotes());	
+		map.put("Officer", srsObj.getSignatory());	
+		map.put("OfficerPosition", srsObj.getPosition());
+
+//		LocalDate currentDate = LocalDate.now();
+		DateTimeFormatter formatter = DateTimeFormatter.ofPattern("MMM dd, yyyy");
+		map.put("signDate", serviceRecordRqstObj.getPrintDate().plusDays(1).format(formatter));
+
+		// Load and compile the .jrxml at runtime
+		InputStream jrxmlStream = Thread.currentThread()
+			.getContextClassLoader()
+			.getResourceAsStream("jasper/reports/ServiceRecord.jrxml");
+
+		if (jrxmlStream == null) {
+			throw new RuntimeException("JRXML file not found: jasper/reports/ServiceRecord.jrxml");
+		}
+
+		JasperReport jasperReport = JasperCompileManager.compileReport(jrxmlStream);
+		JRBeanCollectionDataSource dataSource = new JRBeanCollectionDataSource(reportList);
+
+		// Fill the report
+		JasperPrint jasperPrint = JasperFillManager.fillReport(jasperReport, map, dataSource);
+
+		// Set response type and stream PDF output
+		response.setContentType("application/pdf");
+		try (ServletOutputStream outputStream = response.getOutputStream()) {
+			JasperExportManager.exportReportToPdfStream(jasperPrint, outputStream);
+			outputStream.flush();
+		}
+	}
+
+
+	
+	
+//	@GetMapping("/viewServiceRecordReport/{employeeId}")
+//	public void viewServiceRecordReport(Model model, @PathVariable long employeeId, HttpServletRequest request, HttpServletResponse response) throws JRException, Exception {
+//		List<ServiceRecord> list = serviceRecordRepository.findByEmployeeId(employeeId);
+//		Optional<Employee> optional = employeeRepository.findById(employeeId);
+//		Employee employee = optional.orElseGet(() -> new Employee());
+//		
+//		List<ServiceRecordReportDto> reportList = new ArrayList<>(); 
+//		
+//		for(ServiceRecord sr : list) {
+//			reportList.add(convertToDto(sr));
+//		}
+//		
+//		Map<String, Object> map = new HashMap<String, Object>();
+//		map.put("Surname", employee.getLastName());
+//		map.put("Given_Name", employee.getFirstName());	
+//		map.put("Middle_Name", employee.getMiddleName());	
+//		map.put("BirthDate", formatDate(employee.getBirthdate()));	
+//		map.put("BirthPlace", employee.getBirthPlace());	
+//		map.put("Purpose", "1. Did not incur any leave of absence without pay. \r\n"
+//				+ "2. This supersedes all previously submitted Service Records to GSIS.");	
+//		map.put("Officer", "RIZALINO A. ABUSMAN");	
+//		map.put("OfficerPosition", "Administrative Officer V");	
+//		map.put("Officer", "RIZALINO A. ABUSMAN");
+//		
+//		LocalDate currentDate = LocalDate.now();
+//		DateTimeFormatter formatter = DateTimeFormatter.ofPattern("MMM dd, yyyy");
+//		String formattedDate = currentDate.format(formatter);
+//		
+//		map.put("signDate", formattedDate);
+//		
+////		JRBeanCollectionDataSource beanColDataSource = new JRBeanCollectionDataSource(reportList);
+////		
+////		response.setContentType("application/pdf");
+////		
+////		InputStream reportStream = Thread.currentThread().getContextClassLoader().getResourceAsStream( "jasper/reports/ServiceRecord.jasper");
+////		
+////		
+////		if(reportStream == null){
+////			System.out.println("reportStream is NULL");
+////		}
+////		
+////		if(response.getOutputStream() == null){
+////			System.out.println("response.getOutputStream() is NULL");
+////		}
+////		
+////		JasperRunManager.runReportToPdfStream(reportStream,	response.getOutputStream(), map, beanColDataSource);
+//		
+//		
+//		Map<String, Object> parameters = new HashMap<>();
+//		JRBeanCollectionDataSource beanColDataSource = new JRBeanCollectionDataSource(reportList);
+//		InputStream reportStream = Thread.currentThread()
+//		    .getContextClassLoader()
+//		    .getResourceAsStream("jasper/reports/NewServiceRecord.jasper");
+//
+//		if (reportStream == null) {
+//		    throw new RuntimeException("Report not found in classpath: jasper/reports/NewServiceRecord.jasper");
+//		}
+//
+//		response.setContentType("application/pdf");
+//		ServletOutputStream outputStream = response.getOutputStream();
+//
+//		JasperRunManager.runReportToPdfStream(reportStream, outputStream, parameters, beanColDataSource);
+//		outputStream.flush();
+//		outputStream.close();
+//		
+//	}
+	
+	
+	
+	@GetMapping("/viewCsNo4/{employeeId}")	
+	public void viewCS4Report(Model model, @PathVariable long employeeId, HttpServletRequest request, HttpServletResponse response) throws JRException, Exception {
+		
+		Optional<Employee> optional = employeeRepository.findById(employeeId);
+		Employee employee = optional.orElseGet(() -> new Employee());
+		
+		ServiceRecord sr = serviceRecordRepository.findTopByEmployeeIdOrderByDateFromDesc(employeeId);
+		
+		List<Employee> dataList = new ArrayList<Employee>();		
+		Employee dummyData = new Employee();
+		dummyData.setFirstName("test");
+		
+		dataList.add(dummyData);
+		
+		Map<String, Object> map = new HashMap<String, Object>();
+		map.put("empName", employee.getFullName().toUpperCase());
+		map.put("officeAssignment", sr.getOfficeAssignment());
+		map.put("position", sr.getPositionTitle().getPositionTitleName() + " " + sr.getPositionTitleNotes());		
+		map.put("effectiveDate", formatDateWords(sr.getEntranceDate()));
+		map.put("date1", "");
+		map.put("date2", "");
+		map.put("date3", "");
+		map.put("location", "");
+		map.put("signatory1", "");
+		map.put("signatory2", "");
+		map.put("position1", "");
+		map.put("position2", "");
+		
+		JRBeanCollectionDataSource beanColDataSource = new JRBeanCollectionDataSource(dataList);
+		
+		response.setContentType("application/pdf");
+		
+		InputStream reportStream = Thread.currentThread().getContextClassLoader().getResourceAsStream( "jasper/reports/CSFORMNo4.jasper");
+		
+		
+		if(reportStream == null){
+			System.out.println("reportStream is NULL");
+		}
+		
+		if(response.getOutputStream() == null){
+			System.out.println("response.getOutputStream() is NULL");
+		}
+		
+		JasperRunManager.runReportToPdfStream(reportStream,	response.getOutputStream(), map, beanColDataSource);
+	}
+	
+	
+	
+	@GetMapping("/reports/employment-certificate/{employeeId}/{showMode}/{empHashCode}")
+	public String viewEmployee(Model model, @PathVariable long employeeId, @PathVariable String showMode, @PathVariable String empHashCode, HttpServletRequest request) {
+		Optional<Employee> optional = employeeRepository.findByIdAndEmpHashCode(employeeId, empHashCode);
+		UXMessage msg = new UXMessage();
+
+		if(optional.isPresent()) {		
+			
+			Employee employee = optional.orElseGet(() -> new Employee());
+			
+			model.addAttribute("employee", employee);
+									
+		} else {
+			msg.setCode("EMP-NOT-FOUND");
+			msg.setMessage("Employee Not Found. You will be redirected to the dashboard.");
+			model.addAttribute("msg", msg);
+		}		
+		
+		return "reports/employment-certificate";
 		
 	}
 	
@@ -118,7 +1157,7 @@ public class ReportsController {
 		List<FamilyBg> fbList = familyBgRepository.findByEmployeeId(employeeId);
 		List<EducationalBackground> eduList = educationalBackgroundRepository.findByEmployeeId(employeeId);
 		List<CivilServiceEligibility> csList = civilServiceEligibilityRepository.findByEmployeeId(employeeId);
-		List<WorkExperience> workExList = workExperienceRepository.findByEmployeeId(employeeId);
+		List<WorkExperience> workExList = workExperienceRepository.findByEmployeeIdOrderByDateFromDesc(employeeId);
 		List<VoluntaryWork> voluntaryList = voluntaryWorkRepository.findByEmployeeId(employeeId);
 		List<LearningAndDevelopment> learningList = learningAndDevelopmentRepository.findByEmployeeId(employeeId);
 		List<OtherInfo> otherInfoList = otherInfoRepository.findByEmployeeId(employeeId);		
@@ -470,6 +1509,14 @@ public class ReportsController {
 		boolean gradopulated = false;
 		
 		for(EducationalBackground eb : eduList) {
+			String unitsEarned = "";
+			
+			if(eb.getUnitsEarned() != null && eb.getUnitsEarned().length() > 0) {
+				if(!eb.getUnitsEarned().equalsIgnoreCase("GRADUATE")) {
+					unitsEarned = eb.getUnitsEarned();
+				}
+			}
+			
 			if("ELEMENTARY".equalsIgnoreCase(eb.getDegreeLevel().getDegreeName())) {
 				elemPopulated = true;
 				map.put("III.EB_Elementary_School", " " + eb.getSchool().getSchoolName());
@@ -484,10 +1531,10 @@ public class ReportsController {
 					map.put("III.EB_Elementary_BasicEducation_Degree_Course", "");
 				}
 				
-				map.put("III.EB_Elementary_Period_Of_Attendance_From", " " + formatDateMonthYearOnly(eb.getStartDate()));
-				map.put("III.EB_Elementary_Period_Of_Attendance_To", " " + formatDateMonthYearOnly(eb.getEndDate()));
-				map.put("III.EB_Elementary_HighestLvl_UnitsEarned", " " + eb.getUnitsEarned());
-				map.put("III.EB_Elementary_Year_Graduated", " " + eb.getYearGraduated());
+				map.put("III.EB_Elementary_Period_Of_Attendance_From", "    " + formatDateYearOnly(eb.getStartDate()));
+				map.put("III.EB_Elementary_Period_Of_Attendance_To", "    " + formatDateYearOnly(eb.getEndDate()));
+				map.put("III.EB_Elementary_HighestLvl_UnitsEarned", "    " + unitsEarned);
+				map.put("III.EB_Elementary_Year_Graduated", " " + "    " + formatDateYearOnly(eb.getEndDate()));
 				
 				if(eb.getScholarship() != null) {
 					if(eb.getScholarship().getScholarshipName() != null) {
@@ -500,33 +1547,33 @@ public class ReportsController {
 				}
 				
 				
-			} else if("SECONDARY".equalsIgnoreCase(eb.getDegreeLevel().getDegreeName())) {
+			} else if("SECONDARY".equalsIgnoreCase(eb.getDegreeLevel().getDegreeName()) || "HIGH SCHOOL".equalsIgnoreCase(eb.getDegreeLevel().getDegreeName())) {
 				secPopulated = true;
 				map.put("III.EB_Secondary_School", " " + eb.getSchool().getSchoolName());
 				
 				if(eb.getDegreeCourse() != null) {
 					if(eb.getDegreeCourse().getDegreeCourseName() != null) {
-						map.put("III.EB_Elementary_BasicEducation_Degree_Course", " " + eb.getDegreeCourse().getDegreeCourseName());
+						map.put("III.EB_Secondary_BasicEducation_Degree_Course", " " + eb.getDegreeCourse().getDegreeCourseName());
 					} else {
-						map.put("III.EB_Elementary_BasicEducation_Degree_Course", "");
+						map.put("III.EB_Secondary_BasicEducation_Degree_Course", "");
 					}
 				} else {
-					map.put("III.EB_Elementary_BasicEducation_Degree_Course", "");
+					map.put("III.EB_Secondary_BasicEducation_Degree_Course", "");
 				}
 				
-				map.put("III.EB_Secondary_Period_Of_Attendance_From",  " " + formatDateMonthYearOnly(eb.getStartDate()));
-				map.put("III.EB_Secondary_Period_Of_Attendance_To", " " + formatDateMonthYearOnly(eb.getEndDate()));
-				map.put("III.EB_Secondary_HighestLvl_UnitsEarned", " " + eb.getUnitsEarned());
-				map.put("III.EB_Secondary_Year_Graduated", " " + eb.getYearGraduated());
+				map.put("III.EB_Secondary_Period_Of_Attendance_From",  "    " + formatDateYearOnly(eb.getStartDate()));
+				map.put("III.EB_Secondary_Period_Of_Attendance_To", "    " + formatDateYearOnly(eb.getEndDate()));
+				map.put("III.EB_Secondary_HighestLvl_UnitsEarned", "    " + unitsEarned);
+				map.put("III.EB_Secondary_Year_Graduated", " " + "    " + formatDateYearOnly(eb.getEndDate()));
 				
 				if(eb.getScholarship() != null) {
 					if(eb.getScholarship().getScholarshipName() != null) {
-						map.put("III.EB_Elementary_Scholarship_Acad_Honors_Recieved", " " + eb.getScholarship().getScholarshipName());
+						map.put("III.EB_Secondary_Scholarship_Academic_Honors_Recieved", " " + eb.getScholarship().getScholarshipName());
 					} else {
-						map.put("III.EB_Elementary_Scholarship_Acad_Honors_Recieved", "");
+						map.put("III.EB_Secondary_Scholarship_Academic_Honors_Recieved", "");
 					}
 				} else {
-					map.put("III.EB_Elementary_Scholarship_Acad_Honors_Recieved", "");
+					map.put("III.EB_Secondary_Scholarship_Academic_Honors_Recieved", "");
 				}
 			} else if("VOCATIONAL".equalsIgnoreCase(eb.getDegreeLevel().getDegreeName())) {
 				vocPopulated = true;
@@ -534,27 +1581,27 @@ public class ReportsController {
 				
 				if(eb.getDegreeCourse() != null) {
 					if(eb.getDegreeCourse().getDegreeCourseName() != null) {
-						map.put("III.EB_Elementary_BasicEducation_Degree_Course", " " + eb.getDegreeCourse().getDegreeCourseName());
+						map.put("III.EB_Vocational_TradeCourse_Basic_Education_Degree_Course", " " + eb.getDegreeCourse().getDegreeCourseName());
 					} else {
-						map.put("III.EB_Elementary_BasicEducation_Degree_Course", "");
+						map.put("III.EB_Vocational_TradeCourse_Basic_Education_Degree_Course", "");
 					}
 				} else {
-					map.put("III.EB_Elementary_BasicEducation_Degree_Course", "");
+					map.put("III.EB_Vocational_TradeCourse_Basic_Education_Degree_Course", "");
 				}
 				
-				map.put("III.EB_Vocational_TradeCourse_Period_Of_Attendance_From",  " " + formatDateMonthYearOnly(eb.getStartDate()));
-				map.put("III.EB_Vocational_TradeCourse_Period_Of_Attendance_To", " " + formatDateMonthYearOnly(eb.getEndDate()));
-				map.put("III.EB_Vocational_TradeCourse_HighestLvl_UnitsEarned", " " + eb.getUnitsEarned());
-				map.put("III.EB_Vocational_TradeCourse_Year_Graduated", " " + eb.getYearGraduated());
+				map.put("III.EB_Vocational_TradeCourse_Period_Of_Attendance_From",  "    " + formatDateYearOnly(eb.getStartDate()));
+				map.put("III.EB_Vocational_TradeCourse_Period_Of_Attendance_To", "    " + formatDateYearOnly(eb.getEndDate()));
+				map.put("III.EB_Vocational_TradeCourse_HighestLvl_UnitsEarned", "    " + unitsEarned);
+				map.put("III.EB_Vocational_TradeCourse_Year_Graduated", "    " + formatDateYearOnly(eb.getEndDate()));
 
 				if(eb.getScholarship() != null) {
 					if(eb.getScholarship().getScholarshipName() != null) {
-						map.put("III.EB_Elementary_Scholarship_Acad_Honors_Recieved", " " + eb.getScholarship().getScholarshipName());
+						map.put("III.EB_Vocational_TradeCourse_Scholarship_Academic_Honors_Received", " " + eb.getScholarship().getScholarshipName());
 					} else {
-						map.put("III.EB_Elementary_Scholarship_Acad_Honors_Recieved", "");
+						map.put("III.EB_Vocational_TradeCourse_Scholarship_Academic_Honors_Received", "");
 					}
 				} else {
-					map.put("III.EB_Elementary_Scholarship_Acad_Honors_Recieved", "");
+					map.put("III.EB_Vocational_TradeCourse_Scholarship_Academic_Honors_Received", "");
 				}
 			} else if("COLLEGE".equalsIgnoreCase(eb.getDegreeLevel().getDegreeName())) {
 				collegePopulated = true;
@@ -562,56 +1609,56 @@ public class ReportsController {
 				
 				if(eb.getDegreeCourse() != null) {
 					if(eb.getDegreeCourse().getDegreeCourseName() != null) {
-						map.put("III.EB_Elementary_BasicEducation_Degree_Course", " " + eb.getDegreeCourse().getDegreeCourseName());
+						map.put("III.EB_College_BasicEducation_Degree_Course", " " + eb.getDegreeCourse().getDegreeCourseName());
 					} else {
-						map.put("III.EB_Elementary_BasicEducation_Degree_Course", "");
+						map.put("III.EB_College_BasicEducation_Degree_Course", "");
 					}
 				} else {
-					map.put("III.EB_Elementary_BasicEducation_Degree_Course", "");
+					map.put("III.EB_College_BasicEducation_Degree_Course", "");
 				}
 				
-				map.put("III.EB_College_Period_Of_Attendance_From",  " " + formatDateMonthYearOnly(eb.getStartDate()));
-				map.put("III.EB_College_Period_Of_Attendance_To", " " + formatDateMonthYearOnly(eb.getEndDate()));
-				map.put("III.EB_College_HighestLvl_UnitsEarned", " " + eb.getUnitsEarned());
-				map.put("III.EB_College_Year_Graduated", " " + eb.getYearGraduated());
+				map.put("III.EB_College_Period_Of_Attendance_From",  "    " + formatDateYearOnly(eb.getStartDate()));
+				map.put("III.EB_College_Period_Of_Attendance_To", "    " + formatDateYearOnly(eb.getEndDate()));
+				map.put("III.EB_College_HighestLvl_UnitsEarned", "    " + unitsEarned);
+				map.put("III.EB_College_Year_Graduated", "    " + formatDateYearOnly(eb.getEndDate()));
 				
 				if(eb.getScholarship() != null) {
 					if(eb.getScholarship().getScholarshipName() != null) {
-						map.put("III.EB_Elementary_Scholarship_Acad_Honors_Recieved", " " + eb.getScholarship().getScholarshipName());
+						map.put("III.EB_College_Scholarship_Academic_Honors_Received", " " + eb.getScholarship().getScholarshipName());
 					} else {
-						map.put("III.EB_Elementary_Scholarship_Acad_Honors_Recieved", "");
+						map.put("III.EB_College_Scholarship_Academic_Honors_Received", "");
 					}
 				} else {
-					map.put("III.EB_Elementary_Scholarship_Acad_Honors_Recieved", "");
+					map.put("III.EB_College_Scholarship_Academic_Honors_Received", "");
 				}
 								
-			} else {
+			} else if("GRADUATE STUDIES".equalsIgnoreCase(eb.getDegreeLevel().getDegreeName())) {
 				gradopulated = true;
 				map.put("III.EB_GraduateStudies_School", " " + eb.getSchool().getSchoolName());
 				
 				if(eb.getDegreeCourse() != null) {
 					if(eb.getDegreeCourse().getDegreeCourseName() != null) {
-						map.put("III.EB_Elementary_BasicEducation_Degree_Course", " " + eb.getDegreeCourse().getDegreeCourseName());
+						map.put("III.EB_GraduateStudies_BasicEducation_Degree_Course", " " + eb.getDegreeCourse().getDegreeCourseName());
 					} else {
-						map.put("III.EB_Elementary_BasicEducation_Degree_Course", "");
+						map.put("III.EB_GraduateStudies_BasicEducation_Degree_Course", "");
 					}
 				} else {
-					map.put("III.EB_Elementary_BasicEducation_Degree_Course", "");
+					map.put("III.EB_GraduateStudies_BasicEducation_Degree_Course", "");
 				}
 				
-				map.put("III.EB_GraduateStudies_Period_Of_Attendance_From",  " " + formatDateMonthYearOnly(eb.getStartDate()));
-				map.put("III.EB_GraduateStudies_Period_Of_Attendance_To ",  " " + formatDateMonthYearOnly(eb.getEndDate()));
-				map.put("III.EB_GraduateStudies_HighestLvl_UnitsEarned", " " + eb.getUnitsEarned());
-				map.put("III.EB_GraduateStudies_Year_Graduated", " " + eb.getYearGraduated());
+				map.put("III.EB_GraduateStudies_Period_Of_Attendance_From",  "    " + formatDateYearOnly(eb.getStartDate()));
+				map.put("III.EB_GraduateStudies_Period_Of_Attendance_To ",  "    " + formatDateYearOnly(eb.getEndDate()));
+				map.put("III.EB_GraduateStudies_HighestLvl_UnitsEarned", "    " + unitsEarned);
+				map.put("III.EB_GraduateStudies_Year_Graduated", "    " + formatDateYearOnly(eb.getEndDate()));
 				
 				if(eb.getScholarship() != null) {
 					if(eb.getScholarship().getScholarshipName() != null) {
-						map.put("III.EB_Elementary_Scholarship_Acad_Honors_Recieved", " " + eb.getScholarship().getScholarshipName());
+						map.put("III.EB_GraduateStudies_Scholarship_Academic_Honors_Received", " " + eb.getScholarship().getScholarshipName());
 					} else {
-						map.put("III.EB_Elementary_Scholarship_Acad_Honors_Recieved", "");
+						map.put("III.EB_GraduateStudies_Scholarship_Academic_Honors_Received", "");
 					}
 				} else {
-					map.put("III.EB_Elementary_Scholarship_Acad_Honors_Recieved", "");
+					map.put("III.EB_GraduateStudies_Scholarship_Academic_Honors_Received", "");
 				}
 			}
 		}
@@ -727,12 +1774,17 @@ public class ReportsController {
 		for(WorkExperience we : workExList) {
 			map.put("V.WE_Inclusive_Dates_From"+ctrForWorkEx, " " + formatDateMonthYearOnly(we.getDateFrom()) );
 			map.put("V.WE_Inclusive_Dates_To"+ctrForWorkEx, " " + formatDateMonthYearOnly(we.getDateTo()) );
-			map.put("V.WE_Position_Title"+ctrForWorkEx, " " + getStringValue(we.getPositionTitle()) );
-			map.put("V.WE_Department_Agency_Office_Company"+ctrForWorkEx, " " + getStringValue(we.getDepartment()) );
-			map.put("V.WE_Montly_Salary"+ctrForWorkEx, " " + getStringValueFromBigDecimal(we.getSalary()) );
-			map.put("V.WE_Salary_Job_PayGrade"+ctrForWorkEx, " " + getStringValue(we.getSalaryGrade() + "") );
-			map.put("V.WE_Status_Of_Appointment"+ctrForWorkEx, " " + getStringValue(we.getAppointmentStatus()) );
-			map.put("V.WE_Gov_Service"+ctrForWorkEx, " " + getStringValue(we.getGovtOffice()) );
+			map.put("V.WE_Position_Title"+ctrForWorkEx, "     " + getStringValue(we.getPositionTitle()) );
+			map.put("V.WE_Department_Agency_Office_Company"+ctrForWorkEx, "     " + getStringValue(we.getDepartment()) );
+			map.put("V.WE_Montly_Salary"+ctrForWorkEx, "        " + getStringValueFromBigDecimal(we.getSalary()) );
+//			map.put("V.WE_Salary_Job_PayGrade"+ctrForWorkEx, "        " + getStringValue(we.getSalaryGrade() + "") );
+			
+			String salaryGradeStr = we.getSalaryGrade() == 0 ? "N/A" : String.valueOf(we.getSalaryGrade());
+			map.put("V.WE_Salary_Job_PayGrade" + ctrForWorkEx, "        " + getStringValue(salaryGradeStr));
+
+			
+			map.put("V.WE_Status_Of_Appointment"+ctrForWorkEx, "   " + getStringValue(we.getAppointmentStatus()) );
+			map.put("V.WE_Gov_Service"+ctrForWorkEx, "        " + getStringValue(we.getGovtOffice()) );
 			ctrForWorkEx++;
 		}
 		
@@ -1149,116 +2201,6 @@ public class ReportsController {
 		return map;
 	}
 	
-	@GetMapping("/viewEmployeeListReport")
-	public void viewEmployeeListReport(Model model, @PathVariable long employeeId, HttpServletRequest request, HttpServletResponse response) throws JRException, Exception {
-		
-	}
-	
-	@GetMapping("/viewServiceRecordReportNew/{recordId}")
-	public void viewServiceRecordReportNew(Model model, @PathVariable long recordId, 
-//			@PathVariable String signatory,
-//			@PathVariable String position,
-//			@PathVariable String notes,
-			HttpServletRequest request, HttpServletResponse response) throws JRException, Exception {
-		Optional<ServiceRecordReportRequest> optionalSrRequest = serviceRecordReportRequestRepository.findById(recordId);
-		ServiceRecordReportRequest srReportRequest = optionalSrRequest.orElseGet(() -> new ServiceRecordReportRequest());
-		
-		Optional<Employee> optional = employeeRepository.findById(srReportRequest.getEmployee().getId());
-		Employee employee = optional.orElseGet(() -> new Employee());
-		
-		List<ServiceRecord> list = serviceRecordRepository.findByEmployeeId(srReportRequest.getEmployee().getId());
-		
-		
-		List<ServiceRecordReportDto> reportList = new ArrayList<>(); 
-		
-		for(ServiceRecord sr : list) {
-			reportList.add(convertToDto(sr));
-		}
-		
-		Optional<ServiceRecordSignatory> srsOptional = serviceRecordSignatoryRepository.findAll().stream().findFirst();
-		
-		ServiceRecordSignatory srsObj = new ServiceRecordSignatory();
-		if(srsOptional.isPresent()) {
-			srsObj = srsOptional.get();		
-		}
-		
-		
-		
-		Map<String, Object> map = new HashMap<String, Object>();
-		map.put("Surname", employee.getLastName());
-		map.put("Given_Name", employee.getFirstName());	
-		map.put("Middle_Name", employee.getMiddleName());	
-		map.put("BirthDate", formatDate(employee.getBirthdate()));	
-		map.put("BirthPlace", employee.getBirthPlace());	
-		map.put("Purpose", srReportRequest.getNotes() != null ? srReportRequest.getNotes() : "");	
-		map.put("Officer", srsObj.getSignatory() != null ? srsObj.getSignatory() : "");	
-		map.put("OfficerPosition", srsObj.getPosition() != null ? srsObj.getPosition() : "");	
-		
-//		map.put("Officer", "");	
-//		map.put("OfficerPosition", "");	
-		map.put("signDate", formatDate(srReportRequest.getPrintDate().plusDays(1)));	
-		
-		JRBeanCollectionDataSource beanColDataSource = new JRBeanCollectionDataSource(reportList);
-		
-		response.setContentType("application/pdf");
-		
-		InputStream reportStream = Thread.currentThread().getContextClassLoader().getResourceAsStream( "jasper/reports/Service-Record-Form.jasper");
-		
-		
-		if(reportStream == null){
-			System.out.println("reportStream is NULL");
-		}
-		
-		if(response.getOutputStream() == null){
-			System.out.println("response.getOutputStream() is NULL");
-		}
-		
-		JasperRunManager.runReportToPdfStream(reportStream,	response.getOutputStream(), map, beanColDataSource);
-		
-	}
-	
-	@GetMapping("/viewServiceRecordReport/{employeeId}")
-	public void viewServiceRecordReport(Model model, @PathVariable long employeeId, HttpServletRequest request, HttpServletResponse response) throws JRException, Exception {
-		List<ServiceRecord> list = serviceRecordRepository.findByEmployeeId(employeeId);
-		Optional<Employee> optional = employeeRepository.findById(employeeId);
-		Employee employee = optional.orElseGet(() -> new Employee());
-		
-		List<ServiceRecordReportDto> reportList = new ArrayList<>(); 
-		
-		for(ServiceRecord sr : list) {
-			reportList.add(convertToDto(sr));
-		}
-		
-		Map<String, Object> map = new HashMap<String, Object>();
-		map.put("Surname", employee.getLastName());
-		map.put("Given_Name", employee.getFirstName());	
-		map.put("Middle_Name", employee.getMiddleName());	
-		map.put("BirthDate", formatDate(employee.getBirthdate()));	
-		map.put("BirthPlace", employee.getBirthPlace());	
-		map.put("Purpose", "For Cooperative Membership");	
-		map.put("Officer", "RIZALINO A. ABUSMAN");	
-		map.put("OfficerPosition", "Administrative Officer V");	
-		map.put("signDate", formatDate(LocalDate.now()));	
-		
-		JRBeanCollectionDataSource beanColDataSource = new JRBeanCollectionDataSource(reportList);
-		
-		response.setContentType("application/pdf");
-		
-		InputStream reportStream = Thread.currentThread().getContextClassLoader().getResourceAsStream( "jasper/reports/Service-Record-Form.jasper");
-		
-		
-		if(reportStream == null){
-			System.out.println("reportStream is NULL");
-		}
-		
-		if(response.getOutputStream() == null){
-			System.out.println("response.getOutputStream() is NULL");
-		}
-		
-		JasperRunManager.runReportToPdfStream(reportStream,	response.getOutputStream(), map, beanColDataSource);
-		
-	}
-	
 	@GetMapping("/viewClearanceForm/{id}")
 	public void viewClearanceReport(Model model, @PathVariable long id, HttpServletRequest request, HttpServletResponse response) throws JRException, Exception {
 		
@@ -1274,7 +2216,8 @@ public class ReportsController {
 				
 		Map<String, Object> map = new HashMap<String, Object>();
 		
-		String empName = clearance.getEmployee().getFirstName() + " " + clearance.getEmployee().getMiddleName().charAt(0) + ". " + clearance.getEmployee().getLastName();
+		
+		String empName = clearance.getEmployee().getFirstName() + " " +  clearance.getEmployee().getLastName();
 		
 				
 		map.put("City_Gov", HEADER_REPORT_NAME);
@@ -1546,24 +2489,57 @@ public class ReportsController {
 		return "";
 	}
 	
+	private static String formatDateYearOnly(LocalDate localDate) {
+//		DateTimeFormatter formatter = DateTimeFormatter.ofPattern("MMM dd yyyy");		
+		
+		if(localDate != null) {			
+			DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy");
+			return localDate.format(formatter);
+		}
+		
+		return "";
+	}
+	
+	private static String formatDateWords(LocalDate localDate) {		
+		if(localDate != null) {			
+			DateTimeFormatter formatter = DateTimeFormatter.ofPattern("MMMM d, yyyy");
+			return localDate.format(formatter);
+		}
+		
+		return "";
+	}
+	
 	private static ServiceRecordReportDto convertToDto(ServiceRecord serviceRecord) {
         ServiceRecordReportDto dto = new ServiceRecordReportDto();
         dto.setDateFrom(formatDate(serviceRecord.getDateFrom()));
         dto.setDateTo(formatDate(serviceRecord.getDateTo()));
-        dto.setDesignation(serviceRecord.getDesignation());
+        dto.setDesignation(serviceRecord.getDesignation() != null ? serviceRecord.getDesignation() : "");
         dto.setEmployeeStatus(serviceRecord.getEmployeeStatus().getEmployeeStatusName());
         dto.setSalary(getFormattedAmount(serviceRecord.getSalary())); // Format salary to two decimal places
         dto.setStation(serviceRecord.getStation());
-        dto.setBranch(serviceRecord.getBranch());
-        dto.setLvAbs(serviceRecord.getLvAbs());
-        dto.setSeparationCause(serviceRecord.getSeparationCause());
+        dto.setBranch(serviceRecord.getBranch() != null ? serviceRecord.getBranch() : "");
+        dto.setLvAbs(serviceRecord.getLvAbs() != null ? serviceRecord.getLvAbs() : "");
+        dto.setSeparationCause(serviceRecord.getSeparationCause() != null ? serviceRecord.getSeparationCause() : "");
         dto.setSeparationDate(formatDate(serviceRecord.getSeparationDate()));
         return dto;
     }
 	
 	private static String getFormattedAmount(Object obj){
-		DecimalFormat decimalFormat = new DecimalFormat("#,###,###.00");
-		return decimalFormat.format(obj);
+		if(obj != null) {			
+			DecimalFormat decimalFormat = new DecimalFormat("#,###,###.00");
+			return decimalFormat.format(obj);
+		}
+		
+		return "";		
+	}
+	
+	private static String getFormattedAmountWithoutDecimal(Object obj){
+		if(obj != null) {			
+			DecimalFormat decimalFormat = new DecimalFormat("#,###,###");
+			return decimalFormat.format(obj);
+		}
+		
+		return "";		
 	}
 	
 	public static Map<String, String> generateProvinceMap() {
@@ -1660,6 +2636,14 @@ public class ReportsController {
 		if(val != null) {
 			DecimalFormat decimalFormat = new DecimalFormat("#,###,###.##");
 			return decimalFormat.format(val);
+		} else {
+			return "";
+		}		
+	}
+	
+	private static String getStringValueFromInt(Integer val) {
+		if(val != null) {
+			return val.toString();
 		} else {
 			return "";
 		}		
@@ -1776,10 +2760,49 @@ public class ReportsController {
     }
 
     public static void main(String[] args) {
-        double amount1 = 12345.67;
-        double amount2 = 12345.00;
-        System.out.println("Amount in words: " + convertAmountInWords(amount1)); // Should include fractional part and formatted amount
-        System.out.println("Amount in words: " + convertAmountInWords(amount2)); // Should exclude fractional part but include formatted amount
+//        double amount1 = 12345.67;
+//        double amount2 = 12345.00;
+//        System.out.println("Amount in words: " + convertAmountInWords(amount1)); // Should include fractional part and formatted amount
+//        System.out.println("Amount in words: " + convertAmountInWords(amount2)); // Should exclude fractional part but include formatted amount
+    	
+    	LocalDate localDate = LocalDate.now(); // Get today's date
+        
+        // Get the month name
+        String monthName = localDate.getMonth().toString();
+        
+        // Get the day of the month
+        int dayOfMonth = localDate.getDayOfMonth();
+        
+        // Get the year
+        int year = localDate.getYear();
+        
+        // Format the month name to title case (e.g., "JANUARY" to "January")
+        monthName = monthName.substring(0, 1).toUpperCase() + monthName.substring(1).toLowerCase();
+        
+        // Print the results
+        System.out.println("Month name: " + monthName);
+        System.out.println("Day of the month: " + dayOfMonth);
+        System.out.println("Year: " + year);
+    }
+    
+    private static String returnSuffixDate(int dayOfMonth) {
+    	String daySuffix;
+        switch (dayOfMonth % 10) {
+            case 1:
+                daySuffix = "st";
+                break;
+            case 2:
+                daySuffix = "nd";
+                break;
+            case 3:
+                daySuffix = "rd";
+                break;
+            default:
+                daySuffix = "th";
+                break;
+        }
+        
+        return daySuffix;
     }
 
 }
